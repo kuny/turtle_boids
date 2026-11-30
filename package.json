@@ -1,0 +1,1 @@
+{"name":"turtle-boids","version":"1.0.0","private":true,"type":"module","scripts":{"dev":"vite --host 127.0.0.1","build":"tsc --noEmit && vite build","test":"vitest run","video":"node scripts/video.mjs","check:browser":"node scripts/check-browser.mjs"},"devDependencies":{"typescript":"~5.9.3","vite":"^7.2.2","vitest":"^4.0.14","playwright":"^1.57.0"}}

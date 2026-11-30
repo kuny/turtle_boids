@@ -1,0 +1,21 @@
+import {describe,it,expect} from 'vitest';
+import {add,mul,unit,limit,length,delta,wrap,forces,neighbors,step,type Boid} from './core';
+import {defaults,validate} from './config';
+import {Simulation,initial,observe} from './simulation';
+import {frameIndex,direction} from './animation';
+const c={...defaults,width:500,height:500};
+const b=(id:number,x:number,y:number,vx=0,vy=0):Boid=>({id,p:{x,y},v:{x:vx,y:vy},a:{x:0,y:0},phase:0});
+describe('pure toroidal Boids',()=>{
+ it('vector arithmetic and limits',()=>{expect(add({x:1,y:2},{x:3,y:4})).toEqual({x:4,y:6});expect(mul({x:1,y:2},3)).toEqual({x:3,y:6});expect(unit({x:0,y:0})).toEqual({x:0,y:0});expect(length(unit({x:3,y:4}))).toBeCloseTo(1);expect(length(limit({x:3,y:4},2))).toBeCloseTo(2);});
+ it('separates close neighbors',()=>{const a=b(0,100,100),other=b(1,110,100);expect(forces(a,[a,other],c).separation.x).toBeLessThan(0);});
+ it('aligns with local velocity',()=>{const a=b(0,100,100),other=b(1,140,100,0,20);expect(forces(a,[a,other],c).alignment.y).toBeGreaterThan(0);});
+ it('coheres toward local center',()=>{const a=b(0,100,100),other=b(1,140,100);expect(forces(a,[a,other],c).cohesion.x).toBeGreaterThan(0);});
+ it('keeps isolated velocity unchanged',()=>{const a=b(0,100,100,10,0);expect(step([a],c)[0].v).toEqual(a.v);});
+ it('separates exactly coincident individuals safely and oppositely',()=>{const all=[b(0,100,100),b(1,100,100)];const next=step(all,c);expect(length(next[0].a)).toBeGreaterThan(0);expect(next[0].a.x).toBeCloseTo(-next[1].a.x);expect(next[0].a.y).toBeCloseTo(-next[1].a.y);});
+ it('wraps positions and discovers neighbors across edges',()=>{expect(wrap(-1,500)).toBe(499);expect(delta({x:1,y:1},{x:499,y:499},c)).toEqual({x:-2,y:-2});const all=[b(0,1,1,-50,-50),b(1,499,499)];expect(neighbors(all[0],all,c)).toHaveLength(1);expect(forces(all[0],all,c).cohesion.x).toBeLessThan(0);expect(step([b(0,499.9,499.9,50,50)],c)[0].p.x).toBeLessThan(1);});
+ it('does not mutate input and is independent of update order',()=>{const all=initial(c),copy=structuredClone(all);const next=step(all,c);expect(all).toEqual(copy);expect(step([...all].reverse(),c).sort((a,b)=>a.id-b.id)).toEqual(next);});
+ it('reproduces seeded state and animation across seeks',()=>{const a=new Simulation(c),z=new Simulation(c);a.frame(300);z.frame(300);expect(a.boids).toEqual(z.boids);const saved=structuredClone(a.boids);a.frame(0);a.frame(300);expect(a.boids).toEqual(saved);expect(initial({...c,seed:'other'})).not.toEqual(initial(c));expect(frameIndex(9.5)).toBe(1);expect(direction(b(1,0,0,-1))).toBe('left');});
+ it('defines zero velocity alignment and bounds',()=>{expect(observe([b(0,0,0),b(1,0,0,1,0)]).alignment).toBe(0.5);expect(observe([b(0,0,0,1),b(1,0,0,-1)]).alignment).toBe(0);});
+ it('rejects invalid configuration',()=>{for(const patch of [{width:0},{dt:Infinity},{population:1.5},{alignment:-1}])expect(()=>validate({...c,...patch})).toThrow();});
+ it('preserves finite values, population, IDs, speed and acceleration for 10 simulated minutes',()=>{const sim=new Simulation({...c,population:32});const ids=sim.boids.map(b=>b.id);for(let i=0;i<36000;i++){sim.advance();for(const a of sim.boids){expect(Number.isFinite(a.p.x+a.p.y+a.v.x+a.v.y+a.a.x+a.a.y+a.phase)).toBe(true);expect(a.p.x>=0&&a.p.x<c.width&&a.p.y>=0&&a.p.y<c.height).toBe(true);expect(length(a.v)).toBeLessThanOrEqual(c.maxSpeed+1e-9);expect(length(a.a)).toBeLessThanOrEqual(c.maxAcceleration+1e-9);}if(i%1000===0)expect(sim.boids.map(b=>b.id)).toEqual(ids);}},120000);
+});
